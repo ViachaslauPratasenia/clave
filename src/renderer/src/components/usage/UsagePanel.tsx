@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactElement } from 'react'
 import { ArrowPathIcon } from '@heroicons/react/24/outline'
 import type { UsageLimits, UsageWindow } from '../../../../preload/index.d'
 import { ClaudeLogo, CodexLogo, GeminiLogo } from '../icons/cli-logos'
+import { useClaudeProfileStore } from '../../store/claude-profile-store'
 
 type Tool = 'claude' | 'codex' | 'gemini'
 
@@ -80,6 +81,10 @@ function ToolToggle({ tool, onChange }: { tool: Tool; onChange: (t: Tool) => voi
 
 function ClaudeUsage() {
   const [state, setState] = useState<FetchState>({ status: 'loading' })
+  // Usage reflects the account currently signed in to Claude Code (one OAuth
+  // token in the system keychain), not the per-session launch profile. When the
+  // user has extra accounts defined, flag that this is the default one.
+  const hasProfiles = useClaudeProfileStore((s) => s.profiles.length > 0)
 
   const fetchData = useCallback(async () => {
     setState({ status: 'loading' })
@@ -109,7 +114,14 @@ function ClaudeUsage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-end">
+      <div className="flex items-center justify-between gap-2">
+        {hasProfiles ? (
+          <span className="text-xs text-text-tertiary">
+            Primary account · signed in to Claude Code
+          </span>
+        ) : (
+          <span />
+        )}
         <button
           onClick={fetchData}
           disabled={loading}

@@ -126,6 +126,9 @@ export interface Session {
   claudeAgentsMode?: boolean
   dangerousMode: boolean
   claudeSessionId: string | null
+  /** Launch profile: CLAUDE_CONFIG_DIR this Claude session runs under. Undefined
+   *  / empty means the default (~/.claude). */
+  claudeConfigDir?: string
   locationId?: string
   shellId?: string
   sessionType: SessionType

@@ -225,7 +225,7 @@ export function Sidebar() {
     return isGroup ? draggedIds[0] : null
   }, [isDragging, draggedIds, groups])
 
-  const handleNewSession = useCallback(async () => {
+  const handleNewSession = useCallback(async (claudeConfigDir?: string) => {
     setLoading(true)
     try {
       const folderPath = await window.electronAPI.openFolderDialog()
@@ -233,12 +233,14 @@ export function Sidebar() {
 
       const state = useSessionStore.getState()
       const otherProvider = state.geminiMode || state.codexMode || state.claudeAgentsMode
+      const isClaude = !otherProvider && state.claudeMode
       const sessionInfo = await window.electronAPI.spawnSession(folderPath, {
         dangerousMode: state.dangerousMode,
         claudeMode: otherProvider ? false : state.claudeMode,
         geminiMode: state.geminiMode,
         codexMode: state.codexMode,
-        claudeAgentsMode: state.claudeAgentsMode
+        claudeAgentsMode: state.claudeAgentsMode,
+        claudeConfigDir: isClaude ? claudeConfigDir : undefined
       })
       addSession({
         id: sessionInfo.id,
@@ -254,6 +256,7 @@ export function Sidebar() {
         claudeAgentsMode: state.claudeAgentsMode,
         dangerousMode: state.dangerousMode,
         claudeSessionId: sessionInfo.claudeSessionId,
+        claudeConfigDir: isClaude ? claudeConfigDir : undefined,
         sessionType: 'local'
       })
     } catch (err) {
@@ -1056,7 +1059,7 @@ export function Sidebar() {
         {/* Permanent tabs — share the same row gap as the session tabs below */}
         <div className="px-2 space-y-0.5">
           <NewSessionDropdown
-            onNewSession={({ claudeMode, geminiMode, codexMode, claudeAgentsMode, dangerousMode, locationId }) => {
+            onNewSession={({ claudeMode, geminiMode, codexMode, claudeAgentsMode, dangerousMode, locationId, claudeConfigDir }) => {
               if (locationId) {
                 // Remote: open directory picker
                 const loc = useLocationStore.getState().locations.find((l) => l.id === locationId)
@@ -1095,7 +1098,7 @@ export function Sidebar() {
                 const prevDangerous = store.dangerousMode
                 if (claudeMode !== prevClaude) useSessionStore.setState({ claudeMode })
                 if (dangerousMode !== prevDangerous) useSessionStore.setState({ dangerousMode })
-                handleNewSession().finally(() => {
+                handleNewSession(claudeConfigDir).finally(() => {
                   if (claudeMode !== prevClaude) useSessionStore.setState({ claudeMode: prevClaude })
                   if (dangerousMode !== prevDangerous) useSessionStore.setState({ dangerousMode: prevDangerous })
                 })

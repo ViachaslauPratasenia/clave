@@ -2,6 +2,7 @@ import { useEffect, useCallback, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useSessionStore, isFileTabId, getDisplayOrder } from '../../store/session-store'
 import { useAgentStore } from '../../store/agent-store'
+import { useClaudeProfileStore } from '../../store/claude-profile-store'
 import { Sidebar } from './Sidebar'
 import { TerminalGrid } from './TerminalGrid'
 import { TaskQueue } from '../board/TaskQueue'
@@ -60,12 +61,18 @@ export function AppShell() {
         if (!folderPath) return
 
         const otherProvider = geminiMode || codexMode || claudeAgentsMode
+        const isClaude = !otherProvider && claudeMode
+        // For Claude shortcuts (Cmd+N / Cmd+D) reuse the last-picked launch
+        // profile, so a chosen account stays in effect across keyboard spawns.
+        const { lastProfileId, configDirFor } = useClaudeProfileStore.getState()
+        const claudeConfigDir = isClaude ? configDirFor(lastProfileId) : undefined
         const sessionInfo = await window.electronAPI.spawnSession(folderPath, {
           claudeMode: otherProvider ? false : claudeMode,
           geminiMode,
           codexMode,
           claudeAgentsMode,
-          dangerousMode
+          dangerousMode,
+          claudeConfigDir
         })
         addSession({
           id: sessionInfo.id,
@@ -81,6 +88,7 @@ export function AppShell() {
           claudeAgentsMode: claudeAgentsMode ?? false,
           dangerousMode,
           claudeSessionId: sessionInfo.claudeSessionId,
+          claudeConfigDir,
           sessionType: 'local'
         })
       } catch (err) {
@@ -89,6 +97,12 @@ export function AppShell() {
     },
     [addSession]
   )
+
+  // Load Claude launch profiles once on mount so the New session dropdown and
+  // Settings reflect saved accounts.
+  useEffect(() => {
+    void useClaudeProfileStore.getState().loadProfiles()
+  }, [])
 
   // On launch, re-adopt tmux-backed sessions that survived a previous run:
   // recreate each tab and reattach the live agent. The module-level latch makes
@@ -110,6 +124,8 @@ export function AppShell() {
               codexMode: s.codexMode,
               claudeAgentsMode: s.claudeAgentsMode,
               dangerousMode: s.dangerousMode,
+              // Reattach under the same launch profile (CLAUDE_CONFIG_DIR).
+              claudeConfigDir: s.claudeConfigDir,
               tmuxMode: true,
               adoptTmuxName: s.tmuxName,
               // Reuse the original id + claude session id so lifecycle-hook
@@ -131,6 +147,7 @@ export function AppShell() {
               claudeAgentsMode: s.claudeAgentsMode,
               dangerousMode: s.dangerousMode,
               claudeSessionId: info.claudeSessionId,
+              claudeConfigDir: s.claudeConfigDir,
               sessionType: 'local'
             })
           } catch (err) {

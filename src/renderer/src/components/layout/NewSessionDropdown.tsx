@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useAgentStore } from '../../store/agent-store'
 import { useLocationStore } from '../../store/location-store'
+import { useClaudeProfileStore } from '../../store/claude-profile-store'
 import {
   PencilSquareIcon,
   CommandLineIcon,
@@ -15,11 +16,14 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuShortcut
+  DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent
 } from '../ui/dropdown-menu'
 
 interface NewSessionDropdownProps {
-  onNewSession: (options: { claudeMode: boolean; geminiMode: boolean; codexMode: boolean; claudeAgentsMode: boolean; dangerousMode: boolean; locationId?: string }) => void
+  onNewSession: (options: { claudeMode: boolean; geminiMode: boolean; codexMode: boolean; claudeAgentsMode: boolean; dangerousMode: boolean; locationId?: string; claudeConfigDir?: string }) => void
   loading: boolean
 }
 
@@ -29,12 +33,15 @@ export function NewSessionDropdown({ onNewSession, loading }: NewSessionDropdown
   const btnRef = useRef<HTMLButtonElement | null>(null)
   const agents = useAgentStore((s) => s.agents)
   const locations = useLocationStore((s) => s.locations)
+  const profiles = useClaudeProfileStore((s) => s.profiles)
+  const setLastProfileId = useClaudeProfileStore((s) => s.setLastProfileId)
 
   const connectedRemoteLocations = locations.filter(
     (l) => l.type === 'remote' && l.status === 'connected'
   )
   const hasRemoteLocations = connectedRemoteLocations.length > 0
   const hasAgentLocations = agents.length > 0
+  const hasProfiles = profiles.length > 0
 
   const handleOption = useCallback(
     (claudeMode: boolean, dangerousMode: boolean, locationId?: string, geminiMode?: boolean, codexMode?: boolean, claudeAgentsMode?: boolean) => {
@@ -42,6 +49,17 @@ export function NewSessionDropdown({ onNewSession, loading }: NewSessionDropdown
       onNewSession({ claudeMode, geminiMode: geminiMode ?? false, codexMode: codexMode ?? false, claudeAgentsMode: claudeAgentsMode ?? false, dangerousMode, locationId })
     },
     [onNewSession]
+  )
+
+  // Launch a Claude session under a specific profile (configDir). profileId
+  // null/'' → default (~/.claude). Remembers the pick so Cmd+N repeats it.
+  const handleClaudeProfile = useCallback(
+    (dangerousMode: boolean, profileId: string | null, configDir?: string) => {
+      setOpen(false)
+      setLastProfileId(profileId)
+      onNewSession({ claudeMode: true, geminiMode: false, codexMode: false, claudeAgentsMode: false, dangerousMode, claudeConfigDir: configDir })
+    },
+    [onNewSession, setLastProfileId]
   )
 
   return (
@@ -69,16 +87,55 @@ export function NewSessionDropdown({ onNewSession, loading }: NewSessionDropdown
             <span className="flex-1">Terminal</span>
             <DropdownMenuShortcut>{'\u2318T'}</DropdownMenuShortcut>
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => handleOption(true, false)}>
-            <ClaudeLogo className="w-3.5 h-3.5 flex-shrink-0 text-text-tertiary" />
-            <span className="flex-1">Claude Code</span>
-            <DropdownMenuShortcut>{'\u2318N'}</DropdownMenuShortcut>
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => handleOption(true, true)}>
-            <ClaudeLogo className="w-3.5 h-3.5 flex-shrink-0 text-text-tertiary" />
-            <span className="flex-1">Claude Code (skip permissions)</span>
-            <DropdownMenuShortcut>{'\u2318D'}</DropdownMenuShortcut>
-          </DropdownMenuItem>
+          {hasProfiles ? (
+            <>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <ClaudeLogo className="w-3.5 h-3.5 flex-shrink-0 text-text-tertiary" />
+                  <span className="flex-1">Claude Code</span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuItem onSelect={() => handleClaudeProfile(false, null)}>
+                    <span className="flex-1">Claude</span>
+                  </DropdownMenuItem>
+                  {profiles.map((p) => (
+                    <DropdownMenuItem key={p.id} onSelect={() => handleClaudeProfile(false, p.id, p.configDir)}>
+                      <span className="flex-1 truncate">{p.name}</span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <ClaudeLogo className="w-3.5 h-3.5 flex-shrink-0 text-text-tertiary" />
+                  <span className="flex-1">Claude Code (skip permissions)</span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuItem onSelect={() => handleClaudeProfile(true, null)}>
+                    <span className="flex-1">Claude</span>
+                  </DropdownMenuItem>
+                  {profiles.map((p) => (
+                    <DropdownMenuItem key={p.id} onSelect={() => handleClaudeProfile(true, p.id, p.configDir)}>
+                      <span className="flex-1 truncate">{p.name}</span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </>
+          ) : (
+            <>
+              <DropdownMenuItem onSelect={() => handleOption(true, false)}>
+                <ClaudeLogo className="w-3.5 h-3.5 flex-shrink-0 text-text-tertiary" />
+                <span className="flex-1">Claude Code</span>
+                <DropdownMenuShortcut>{'\u2318N'}</DropdownMenuShortcut>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => handleOption(true, true)}>
+                <ClaudeLogo className="w-3.5 h-3.5 flex-shrink-0 text-text-tertiary" />
+                <span className="flex-1">Claude Code (skip permissions)</span>
+                <DropdownMenuShortcut>{'\u2318D'}</DropdownMenuShortcut>
+              </DropdownMenuItem>
+            </>
+          )}
           <DropdownMenuItem onSelect={() => handleOption(false, false, undefined, false, false, true)}>
             <ClaudeLogo className="w-3.5 h-3.5 flex-shrink-0 text-text-tertiary" />
             <span className="flex-1">Claude Agents</span>

@@ -4,12 +4,24 @@ import { app } from 'electron'
 
 export type AppIcon = 'dark' | 'light' | 'claude'
 
+/** A named Claude Code account: a profile pointing at an alternate config
+ *  directory (CLAUDE_CONFIG_DIR). Lets sessions run under different accounts
+ *  side by side without flipping a global shell variable. */
+export interface ClaudeProfile {
+  id: string
+  name: string
+  /** Absolute path to the Claude config directory (CLAUDE_CONFIG_DIR). */
+  configDir: string
+}
+
 interface Preferences {
   appIcon: AppIcon
+  claudeProfiles: ClaudeProfile[]
 }
 
 const DEFAULTS: Preferences = {
-  appIcon: 'dark'
+  appIcon: 'dark',
+  claudeProfiles: []
 }
 
 class PreferencesManager {

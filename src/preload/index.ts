@@ -14,7 +14,7 @@ function createIpcListener<T extends unknown[]>(
 }
 
 const electronAPI = {
-  spawnSession: (cwd: string, options?: { dangerousMode?: boolean; claudeMode?: boolean; geminiMode?: boolean; codexMode?: boolean; claudeAgentsMode?: boolean; resumeSessionId?: string; claudeSessionId?: string; initialCommand?: string; autoExecute?: boolean; tmuxMode?: boolean; adoptTmuxName?: string; adoptSessionId?: string }) =>
+  spawnSession: (cwd: string, options?: { dangerousMode?: boolean; claudeMode?: boolean; geminiMode?: boolean; codexMode?: boolean; claudeAgentsMode?: boolean; resumeSessionId?: string; claudeSessionId?: string; initialCommand?: string; autoExecute?: boolean; claudeConfigDir?: string; tmuxMode?: boolean; adoptTmuxName?: string; adoptSessionId?: string }) =>
     ipcRenderer.invoke('pty:spawn', cwd, options),
 
   writeSession: (id: string, data: string) => ipcRenderer.send('pty:write', id, data),
@@ -267,7 +267,11 @@ const electronAPI = {
   preferencesGet: (key: string) =>
     ipcRenderer.invoke('preferences:get', key),
   preferencesSet: (key: string, value: unknown) =>
-    ipcRenderer.invoke('preferences:set', key, value)
+    ipcRenderer.invoke('preferences:set', key, value),
+  listClaudeProfiles: () =>
+    ipcRenderer.invoke('profiles:list') as Promise<{ id: string; name: string; configDir: string }[]>,
+  saveClaudeProfiles: (list: { id: string; name: string; configDir: string }[]) =>
+    ipcRenderer.invoke('profiles:save', list) as Promise<{ id: string; name: string; configDir: string }[]>
 }
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI)

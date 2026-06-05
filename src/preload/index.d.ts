@@ -50,6 +50,7 @@ export interface AdoptableTmuxSession {
   codexMode: boolean
   claudeAgentsMode: boolean
   dangerousMode: boolean
+  claudeConfigDir?: string
 }
 
 export interface DirEntry {
@@ -186,8 +187,14 @@ export interface DownloadProgress {
   total: number
 }
 
+export interface ClaudeProfile {
+  id: string
+  name: string
+  configDir: string
+}
+
 export interface ElectronAPI {
-  spawnSession: (cwd: string, options?: { dangerousMode?: boolean; claudeMode?: boolean; geminiMode?: boolean; codexMode?: boolean; claudeAgentsMode?: boolean; resumeSessionId?: string; claudeSessionId?: string; initialCommand?: string; autoExecute?: boolean; tmuxMode?: boolean; adoptTmuxName?: string; adoptSessionId?: string }) => Promise<SessionInfo>
+  spawnSession: (cwd: string, options?: { dangerousMode?: boolean; claudeMode?: boolean; geminiMode?: boolean; codexMode?: boolean; claudeAgentsMode?: boolean; resumeSessionId?: string; claudeSessionId?: string; initialCommand?: string; autoExecute?: boolean; claudeConfigDir?: string; tmuxMode?: boolean; adoptTmuxName?: string; adoptSessionId?: string }) => Promise<SessionInfo>
   writeSession: (id: string, data: string) => void
   startSession: (id: string, cols: number, rows: number) => void
   resizeSession: (id: string, cols: number, rows: number) => void
@@ -322,6 +329,8 @@ export interface ElectronAPI {
   readImageAsDataUrl: (absolutePath: string) => Promise<string | null>
   preferencesGet: (key: string) => Promise<unknown>
   preferencesSet: (key: string, value: unknown) => Promise<void>
+  listClaudeProfiles: () => Promise<ClaudeProfile[]>
+  saveClaudeProfiles: (list: ClaudeProfile[]) => Promise<ClaudeProfile[]>
 }
 
 declare global {

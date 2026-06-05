@@ -3,6 +3,7 @@ import { execFile, execFileSync } from 'child_process'
 import { randomUUID } from 'crypto'
 import * as fs from 'fs'
 import * as path from 'path'
+import * as os from 'os'
 import { app } from 'electron'
 import { DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS, INITIAL_COMMAND_DELAY_MS } from './constants'
 import { stateFilePath } from './agent-state-manager'
@@ -123,6 +124,19 @@ export function getLoginShellEnv(): Record<string, string> {
     loginShellEnv = { ...process.env } as Record<string, string>
   }
   return loginShellEnv
+}
+
+/**
+ * Expand a leading `~` / `~/` to the user's home directory. CLAUDE_CONFIG_DIR is
+ * passed to the agent as a literal env value (not re-evaluated by a shell), so a
+ * path like `~/.claude-personal` would otherwise reach Claude Code verbatim and
+ * resolve to a non-existent `./~/.claude-personal`. Prefer the login shell's HOME
+ * (matches what the user's shell considers home) with an os.homedir() fallback.
+ */
+function expandTilde(p: string): string {
+  if (p !== '~' && !p.startsWith('~/')) return p
+  const home = getLoginShellEnv().HOME || os.homedir()
+  return p === '~' ? home : path.join(home, p.slice(2))
 }
 
 // ---------------------------------------------------------------------------
@@ -256,6 +270,10 @@ export interface AdoptableTmuxSession {
   codexMode: boolean
   claudeAgentsMode: boolean
   dangerousMode: boolean
+  /** CLAUDE_CONFIG_DIR this session was launched under (launch profile), so an
+   *  adopted survivor reattaches under the same Claude account. Empty/undefined
+   *  means the default (~/.claude). */
+  claudeConfigDir?: string
 }
 
 /** tmux session names we create are always `clave-<sanitized>`. Validate before
@@ -318,6 +336,9 @@ export interface PtySpawnOptions {
   claudeSessionId?: string
   initialCommand?: string
   autoExecute?: boolean
+  /** Launch profile: point Claude Code at an alternate config directory by
+   *  setting CLAUDE_CONFIG_DIR in the PTY env. Empty/undefined → default. */
+  claudeConfigDir?: string
   /** Opt-in: run this session inside a persistent tmux session. */
   tmuxMode?: boolean
   /** Reattach to this exact existing tmux session instead of deriving a new
@@ -334,6 +355,8 @@ interface PendingSpawn {
   cwd: string
   initialCommand?: string
   autoExecute?: boolean
+  /** CLAUDE_CONFIG_DIR to inject into the env when the deferred spawn runs. */
+  claudeConfigDir?: string
 }
 
 export interface PtySession {
@@ -456,7 +479,8 @@ class PtyManager {
         geminiMode: useGeminiMode,
         codexMode: useCodexMode,
         claudeAgentsMode: useAgentsMode,
-        dangerousMode: options?.dangerousMode === true
+        dangerousMode: options?.dangerousMode === true,
+        claudeConfigDir: options?.claudeConfigDir
       })
 
       if (sidecarOk) {
@@ -492,7 +516,10 @@ class PtyManager {
         args: spawnArgs,
         cwd,
         initialCommand: options?.initialCommand,
-        autoExecute: options?.autoExecute
+        autoExecute: options?.autoExecute,
+        // Only meaningful for Claude mode; harmless otherwise (the var is just
+        // exported into the shell env and ignored by gemini/codex/plain shells).
+        claudeConfigDir: useClaudeMode ? options?.claudeConfigDir : undefined
       }
     }
     if (claudeSessionId) session.claudeSessionId = claudeSessionId
@@ -548,7 +575,7 @@ class PtyManager {
       return
     }
     if (!session.pending) return
-    const { file, args, cwd, initialCommand, autoExecute } = session.pending
+    const { file, args, cwd, initialCommand, autoExecute, claudeConfigDir } = session.pending
     session.pending = undefined
 
     const ptyName = isWindows ? undefined : 'xterm-256color'
@@ -565,6 +592,10 @@ class PtyManager {
           COLORTERM: 'truecolor'
         }
         delete env.CLAUDECODE
+        // Launch profile: override the Claude config directory for this session
+        // only. Set after the login-shell spread so it wins over any global
+        // CLAUDE_CONFIG_DIR the user has in their shell profile.
+        if (claudeConfigDir) env.CLAUDE_CONFIG_DIR = expandTilde(claudeConfigDir)
         return env
       })()
     })

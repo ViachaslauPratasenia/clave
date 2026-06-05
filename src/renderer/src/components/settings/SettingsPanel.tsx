@@ -3,6 +3,7 @@ import { type Theme, useSessionStore } from '../../store/session-store'
 import { useWorkTrackerStore } from '../../store/work-tracker-store'
 import { useUserStore, USER_ICONS, USER_ICON_COLORS } from '../../store/user-store'
 import { useWorkspaceStore } from '../../store/workspace-store'
+import { useClaudeProfileStore, type ClaudeProfile } from '../../store/claude-profile-store'
 import { UserIconDisplay, ICON_MAP } from '../ui/UserIconDisplay'
 import { CheckIcon } from '@heroicons/react/24/solid'
 import { TrashIcon, PlusIcon, PencilIcon, FolderIcon } from '@heroicons/react/24/outline'
@@ -198,8 +199,90 @@ export function SettingsPanel() {
         <SidebarWidgetsSection />
 
         <SessionsSection />
+
+        <ClaudeProfilesSection />
       </div>
     </div>
+  )
+}
+
+/** Manage named Claude accounts (launch profiles). Each profile points at a
+ *  Claude config directory (CLAUDE_CONFIG_DIR) so sessions can run under
+ *  different accounts side by side. With none defined, sessions use the default
+ *  ~/.claude exactly as before. */
+function ClaudeProfilesSection() {
+  const profiles = useClaudeProfileStore((s) => s.profiles)
+  const setProfiles = useClaudeProfileStore((s) => s.setProfiles)
+
+  const updateProfile = (id: string, patch: Partial<ClaudeProfile>) => {
+    void setProfiles(profiles.map((p) => (p.id === id ? { ...p, ...patch } : p)))
+  }
+
+  const removeProfile = (id: string) => {
+    void setProfiles(profiles.filter((p) => p.id !== id))
+  }
+
+  const addProfile = () => {
+    const profile: ClaudeProfile = { id: crypto.randomUUID(), name: '', configDir: '' }
+    void setProfiles([...profiles, profile])
+  }
+
+  return (
+    <section className="mt-8">
+      <h3 className="settings-section-title mb-3">Claude accounts</h3>
+      <p className="text-xs text-text-tertiary mb-3 leading-relaxed">
+        Add named accounts pointing at different Claude config directories, then pick one
+        when starting a Claude Code session. The default <code>Claude</code> account always
+        uses <code>~/.claude</code>.
+      </p>
+      <div className="space-y-2">
+        <div className="floating-card flex flex-col gap-1.5 px-3 py-2.5">
+          <div className="flex items-center gap-2 h-[var(--control-h-md)]">
+            <span className="text-sm font-medium text-text-primary">Claude</span>
+          </div>
+          <span className="flex items-center gap-1.5 min-w-0 text-xs text-text-tertiary">
+            <FolderIcon className="w-3.5 h-3.5 flex-shrink-0" />
+            <span className="truncate"><code>~/.claude</code></span>
+          </span>
+        </div>
+        {profiles.map((p) => (
+          <div key={p.id} className="floating-card flex flex-col gap-1.5 px-3 py-2.5">
+            <div className="flex items-center gap-2">
+              <input
+                className="input-compact flex-1 min-w-0"
+                value={p.name}
+                placeholder="Name"
+                onChange={(e) => updateProfile(p.id, { name: e.target.value })}
+              />
+              <button
+                className="btn-icon btn-icon-sm flex-shrink-0"
+                onClick={() => removeProfile(p.id)}
+                title="Remove account"
+                aria-label="Remove account"
+              >
+                <TrashIcon className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <FolderIcon className="w-3.5 h-3.5 flex-shrink-0 text-text-tertiary" />
+              <input
+                className="input-compact flex-1 min-w-0 font-mono text-xs"
+                value={p.configDir}
+                placeholder="/path/to/.claude-dir"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                onChange={(e) => updateProfile(p.id, { configDir: e.target.value })}
+              />
+            </div>
+          </div>
+        ))}
+        <button className="btn-add" onClick={addProfile}>
+          <PlusIcon className="w-4 h-4" />
+          <span>Add account</span>
+        </button>
+      </div>
+    </section>
   )
 }
 
